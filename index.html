@@ -138,6 +138,16 @@ ol.stg li span:last-child{font-size:13px;color:var(--dim);white-space:nowrap}
 details{margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
 @media(max-width:600px){.card.sm{width:46px;height:68px}.card.sm .mid{font-size:22px}}
 @media(max-width:600px){.card{width:64px;height:94px}.card .mid{font-size:32px}.hand{min-height:98px}.acts{gap:5px;margin-inline:0}.acts button{font-size:13px;min-height:54px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.table{padding-bottom:58px;min-height:300px}}
+@media(max-width:600px){
+  header{margin-bottom:2px}#subnav{margin-bottom:10px}#subnav a{padding-block:10px}
+  .table{min-height:0!important;padding:12px 10px 50px}
+  .hand{min-height:84px;gap:8px}.card{width:56px;height:82px}.card .tl{font-size:17px}.card .tl small{font-size:14px}.card .mid{font-size:28px}
+  .arc{height:28px;margin:2px auto}.tot{font-size:18px;margin-top:4px}.lbl{margin-bottom:4px}
+  .acts{margin-top:-28px}.acts button{min-height:52px}
+  .srsc{margin-bottom:8px;gap:18px;font-size:16px}
+  .fb{margin-top:12px;padding:12px 14px;min-height:0}.fb strong{font-size:16px}.fb p{font-size:15px;line-height:1.45}
+  .grade{margin-top:10px}.grade button{min-height:52px}
+}
 </style></head><body>
 <div class="wrap">
 <header><h1>Tabletop Trainer</h1>
@@ -642,7 +652,9 @@ function srsAnswer(a){if(!sc||sc.shown)return;if(a==='split'&&sc.h.kind!=='pair'
   const cur=st.srs.c[sc.id],G=ok?[['hard','Hard'],['good','Good'],['easy','Easy']]:[['again','Again']];
   $('srs-fb').className='fb '+(ok?'ok':'no');
   $('srs-fb').innerHTML=`<strong>${ok?'Correct':'Not quite'}: ${name(sc.h)} vs ${upLbl(sc.h.u)} — ${TXT[c]}</strong><p>Dealer busts about ${BUST[sc.h.u]}% of the time showing ${upLbl(sc.h.u)}.${ok?' How easily did it come to you?':' This card comes back in a minute.'}</p>
-    <div class="grade">${G.map(([g,l],i)=>`<button class="g-${g}" data-g="${g}">${l}<small>${fmtIvl(sched(cur,g))} · ${ok?i+2:1}</small></button>`).join('')}</div>`}
+    <div class="grade">${G.map(([g,l],i)=>`<button class="g-${g}" data-g="${g}">${l}<small>${fmtIvl(sched(cur,g))} · ${ok?i+2:1}</small></button>`).join('')}</div>`;
+  keepVisible($('srs-fb'))}
+function keepVisible(el){requestAnimationFrame(()=>{const r=el.getBoundingClientRect();if(r.bottom>innerHeight-8)el.scrollIntoView({block:'end',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})})}
 function srsGrade(g){if(!sc||!sc.shown)return;if(!sc.ok&&g!=='again')return;if(sc.ok&&g==='again')return;const S=st.srs;
   if(!S.c[sc.id])S.nt++;S.rt++;S.c[sc.id]=sched(S.c[sc.id],g);tick('bj');save();renderSrs();scrollTo(0,0)}
 function srsKey(e){const k=e.key.toUpperCase();if(!sc)return;
