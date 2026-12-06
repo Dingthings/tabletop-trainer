@@ -607,25 +607,39 @@ function cleanState(o){const num=x=>Number.isFinite(+x)?Math.max(0,Math.floor(+x
     for(const[k,v]of Object.entries(S.c||{}))if(/^(hard|soft|pair)\|\d{1,2}\|\d$/.test(k)&&Array.isArray(v)&&v.length===6&&v.every(x=>Number.isFinite(+x)))c.srs.c[k]=v.map(Number)}
   if(str(o.focus)&&/^(hard|soft|pair)\|\d{1,2}$/.test(o.focus))c.focus=o.focus;
   return c}
-const enc=o=>'TT1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const dec=t=>{const i=t.indexOf('TT1:');if(i<0){const e=new Error('nocode');e.kind='nocode';throw e}
-  const parts=t.slice(i+4).split(/\s+/).filter(Boolean);
-  // the code may be split across lines and followed by other words: try the longest run of pieces that decodes
-  for(let n=parts.length;n>0;n--){let b=parts.slice(0,n).join('').replace(/[^A-Za-z0-9+/=_-].*$/,'').replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
-    try{const o=JSON.parse(decodeURIComponent(escape(atob(b))));if(o&&typeof o==='object')return o}catch(x){}}
-  const e=new Error('cut');e.kind='cut';throw e};
-$('bk-make').addEventListener('click',async()=>{const code=enc(st),out=$('bk-out');out.value=code;out.hidden=false;
+/* Backup codes. TT2 = compact + compressed; TT1 (older, longer) still restores. */
+const b64u=u8=>{let x='';for(let i=0;i<u8.length;i+=8192)x+=String.fromCharCode.apply(null,u8.subarray(i,i+8192));return btoa(x).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')};
+const unb64u=t=>{let b=t.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';const x=atob(b),u=new Uint8Array(x.length);for(let i=0;i<x.length;i++)u[i]=x.charCodeAt(i);return u};
+function packState(o){const c=JSON.parse(JSON.stringify(o)),now=nowM(),d0=dayStart(0);
+  if(c.srs&&c.srs.c){const p=[];SRS_IDS.forEach((id,i)=>{const r=c.srs.c[id];if(r)p.push(i,r[3]===-1?Math.round((r[0]-d0)/1440):r[0]-now,r[1],(250-r[2])/5,r[3],r[4],r[5])});delete c.srs.c;c.srs.p=p}
+  for(const k in c.recent||{})c.recent[k]=c.recent[k].join('');delete c.lv;return c}
+function unpackState(c){const now=nowM();
+  if(c.srs&&Array.isArray(c.srs.p)){const p=c.srs.p,m={};for(let i=0;i+6<p.length;i+=7){const id=SRS_IDS[p[i]];if(!id)continue;const step=p[i+4];m[id]=[step===-1?dayStart(p[i+1]):now+p[i+1],p[i+2],250-p[i+3]*5,step,p[i+5],p[i+6]]}c.srs.c=m;delete c.srs.p}
+  for(const k in c.recent||{})if(typeof c.recent[k]==='string')c.recent[k]=c.recent[k].split('').map(Number);return c}
+async function enc(o){const j=JSON.stringify(packState(o));
+  if(typeof CompressionStream!=='undefined'){try{const buf=await new Response(new Blob([j]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();return 'TT2:'+b64u(new Uint8Array(buf))}catch(e){}}
+  return 'TT1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
+async function dec(t){const i2=t.indexOf('TT2:'),i1=t.indexOf('TT1:'),i=i2>=0?i2:i1;if(i<0){const e=new Error('nocode');e.kind='nocode';throw e}
+  const v2=i===i2,parts=t.slice(i+4).split(/\s+/).filter(Boolean);
+  if(v2&&typeof DecompressionStream==='undefined'){const e=new Error('old');e.kind='old';throw e}
+  for(let n=parts.length;n>0;n--){const tok=parts.slice(0,n).join('').replace(/[^A-Za-z0-9+/=_-].*$/,'');
+    try{let o;if(v2){const txt=await new Response(new Blob([unb64u(tok)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();o=unpackState(JSON.parse(txt))}
+      else{let b=tok.replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';o=JSON.parse(decodeURIComponent(escape(atob(b))))}
+      if(o&&typeof o==='object')return o}catch(x){}}
+  const e=new Error('cut');e.kind='cut';throw e}
+$('bk-make').addEventListener('click',async()=>{const code=await enc(st),out=$('bk-out');out.value=code;out.hidden=false;
   try{await navigator.clipboard.writeText(code);const mb=$('bk-make');mb.textContent='✓ Copied';setTimeout(()=>{mb.textContent='Copy backup code'},2500);$('bk-msg').textContent=`Copied (${code.length} characters, starting with ${code.slice(0,8)}…). Paste it on your other device, or save it in your notes app.`}
   catch(e){out.focus();out.select();$('bk-msg').textContent='Copy the code from the box above (press and hold, then Select All and Copy).'}});
 const rb=$('bk-restore');
 let toastT;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},3500)}
 const rmsg=(m,cls)=>{const e=$('bk-rmsg');e.textContent=m;e.className='rmsg '+(cls||'')};
 const rbReset=()=>{delete rb.dataset.c;rb.textContent='Restore';rb.className='btn'};
-rb.addEventListener('click',()=>{const raw=$('bk-in').value.trim();
+rb.addEventListener('click',async()=>{const raw=$('bk-in').value.trim();
   if(!raw){rmsg('Paste a backup code in the box above first.','bad');$('bk-in').focus();return}
-  let o;try{o=cleanState(dec(raw))}catch(e){rbReset();const peek=raw.replace(/\s+/g,' ').slice(0,40);
+  let o;try{o=cleanState(await dec(raw))}catch(e){rbReset();const peek=raw.replace(/\s+/g,' ').slice(0,40);
     rmsg(e.kind==='nocode'?`There’s no backup code in what you pasted. It starts with “${peek}${raw.length>40?'…':''}”. A backup code starts with TT1: — go back to the other device, tap Copy backup code, and paste again.`
       :e.kind==='cut'?`This code looks cut off (${raw.replace(/\s+/g,'').length} characters). Copy it again from the other device; if the Copy button doesn’t work there, select all the text in the code box and copy that.`
+      :e.kind==='old'?'This browser is too old to read the new shorter codes. Update iOS or your browser, then try again.'
       :'That code couldn’t be read. Copy it again from the other device and paste the whole thing.','bad');return}
   if(!rb.dataset.c){rb.dataset.c=1;rb.textContent='Tap again to confirm';rb.className='btn confirm';rmsg(`This code has ${o.n} blackjack hand${o.n===1?'':'s'} and ${Object.keys(o.srs?o.srs.c:{}).length} Memory cards. Restoring replaces the progress on this device.`);return}
   st=o;fix();save();applyRules();renderStats();renderCharts();renderPStats();next();pdeal();route();
