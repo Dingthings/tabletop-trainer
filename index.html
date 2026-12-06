@@ -155,6 +155,9 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
   .acts button,.grade button{min-height:56px}
   .srsc{margin-bottom:12px}.fb{margin-top:14px}
 }
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);z-index:60;background:#1f7a46;color:#fff;border-radius:999px;padding:12px 20px;font:700 15px/1.3 "DM Sans",system-ui,sans-serif;box-shadow:0 10px 26px rgba(0,0,0,.4);max-width:calc(100% - 32px);text-align:center}
+.rmsg{margin:8px 0 0;font-size:15px;font-weight:600;min-height:1.4em}.rmsg.ok{color:#8be3a8}.rmsg.bad{color:#ffb3ad}
+#bk-restore.confirm{background:#c8312b;color:#fff}#bk-restore.done{background:#2c8a52;color:#fff}
 </style></head><body>
 <div class="wrap">
 <header><h1>Tabletop Trainer</h1>
@@ -224,11 +227,13 @@ details{margin-top:10px}summary{cursor:pointer;font-weight:600;min-height:32px}
 <textarea id="bk-out" readonly hidden aria-label="Your backup code"></textarea>
 <p class="note" id="bk-msg" aria-live="polite"></p>
 <label for="bk-in"><strong>Restore from a code</strong></label>
-<textarea id="bk-in" placeholder="Paste a backup code here"></textarea>
-<div class="row"><button class="chip" id="bk-restore">Restore</button></div>
+<textarea id="bk-in" placeholder="Paste a backup code here (starts with TT1:)" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
+<div class="row"><button class="btn" id="bk-restore">Restore</button></div>
+<p class="rmsg" id="bk-rmsg" role="status" aria-live="polite"></p>
 </details>
 </div>
 
+<div id="toast" role="status" aria-live="polite" hidden></div>
 <div id="errbar" role="alert" hidden style="position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:50;background:#7a1c17;color:#fff;border-radius:12px;padding:12px 14px;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.4)"></div>
 <script>
 {
@@ -603,16 +608,31 @@ function cleanState(o){const num=x=>Number.isFinite(+x)?Math.max(0,Math.floor(+x
   if(str(o.focus)&&/^(hard|soft|pair)\|\d{1,2}$/.test(o.focus))c.focus=o.focus;
   return c}
 const enc=o=>'TT1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const dec=t=>{t=t.trim().replace(/\s+/g,'');if(!t.startsWith('TT1:'))throw 0;return JSON.parse(decodeURIComponent(escape(atob(t.slice(4)))))};
+const dec=t=>{const i=t.indexOf('TT1:');if(i<0){const e=new Error('nocode');e.kind='nocode';throw e}
+  const parts=t.slice(i+4).split(/\s+/).filter(Boolean);
+  // the code may be split across lines and followed by other words: try the longest run of pieces that decodes
+  for(let n=parts.length;n>0;n--){let b=parts.slice(0,n).join('').replace(/[^A-Za-z0-9+/=_-].*$/,'').replace(/-/g,'+').replace(/_/g,'/');while(b.length%4)b+='=';
+    try{const o=JSON.parse(decodeURIComponent(escape(atob(b))));if(o&&typeof o==='object')return o}catch(x){}}
+  const e=new Error('cut');e.kind='cut';throw e};
 $('bk-make').addEventListener('click',async()=>{const code=enc(st),out=$('bk-out');out.value=code;out.hidden=false;
-  try{await navigator.clipboard.writeText(code);$('bk-msg').textContent='Copied. Save it somewhere safe, like your notes app, or paste it on your other device.'}
+  try{await navigator.clipboard.writeText(code);const mb=$('bk-make');mb.textContent='✓ Copied';setTimeout(()=>{mb.textContent='Copy backup code'},2500);$('bk-msg').textContent=`Copied (${code.length} characters, starting with ${code.slice(0,8)}…). Paste it on your other device, or save it in your notes app.`}
   catch(e){out.focus();out.select();$('bk-msg').textContent='Copy the code from the box above (press and hold, then Select All and Copy).'}});
 const rb=$('bk-restore');
-rb.addEventListener('click',()=>{let o;try{o=cleanState(dec($('bk-in').value))}catch(e){$('bk-msg').textContent='That doesn’t look like a backup code from this trainer. Check that you pasted all of it.';return}
-  if(!rb.dataset.c){rb.dataset.c=1;rb.textContent='Tap again to replace your current progress';return}
-  delete rb.dataset.c;rb.textContent='Restore';st=o;fix();save();applyRules();renderStats();renderCharts();renderPStats();next();pdeal();if(view==='cards')renderSrs();if(view==='plan')renderPlan();
-  $('bk-in').value='';$('bk-msg').textContent=`Restored: ${st.n} blackjack hand${st.n===1?'':'s'} and your poker results.`});
-$('bk-in').addEventListener('input',()=>{delete rb.dataset.c;rb.textContent='Restore'});
+let toastT;function toast(m){const t=$('toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},3500)}
+const rmsg=(m,cls)=>{const e=$('bk-rmsg');e.textContent=m;e.className='rmsg '+(cls||'')};
+const rbReset=()=>{delete rb.dataset.c;rb.textContent='Restore';rb.className='btn'};
+rb.addEventListener('click',()=>{const raw=$('bk-in').value.trim();
+  if(!raw){rmsg('Paste a backup code in the box above first.','bad');$('bk-in').focus();return}
+  let o;try{o=cleanState(dec(raw))}catch(e){rbReset();const peek=raw.replace(/\s+/g,' ').slice(0,40);
+    rmsg(e.kind==='nocode'?`There’s no backup code in what you pasted. It starts with “${peek}${raw.length>40?'…':''}”. A backup code starts with TT1: — go back to the other device, tap Copy backup code, and paste again.`
+      :e.kind==='cut'?`This code looks cut off (${raw.replace(/\s+/g,'').length} characters). Copy it again from the other device; if the Copy button doesn’t work there, select all the text in the code box and copy that.`
+      :'That code couldn’t be read. Copy it again from the other device and paste the whole thing.','bad');return}
+  if(!rb.dataset.c){rb.dataset.c=1;rb.textContent='Tap again to confirm';rb.className='btn confirm';rmsg(`This code has ${o.n} blackjack hand${o.n===1?'':'s'} and ${Object.keys(o.srs?o.srs.c:{}).length} Memory cards. Restoring replaces the progress on this device.`);return}
+  st=o;fix();save();applyRules();renderStats();renderCharts();renderPStats();next();pdeal();route();
+  $('bk-in').value='';$('bk-in').blur();rb.dataset.c='';delete rb.dataset.c;rb.textContent='✓ Restored';rb.className='btn done';
+  rmsg(`Restored ${st.n} blackjack hand${st.n===1?'':'s'}, your poker results and your Memory schedule.`,'ok');
+  toast('Progress restored');setTimeout(()=>{if(rb.classList.contains('done'))rbReset()},4000)});
+$('bk-in').addEventListener('input',()=>{rbReset();rmsg('')});
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persisted().then(p=>p||navigator.storage.persist()).catch(()=>{})}catch(e){}
 
 /* Flashcards: Anki-style spaced repetition */
