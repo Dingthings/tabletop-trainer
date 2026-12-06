@@ -619,8 +619,8 @@ function unpackState(c){const now=nowM();
 async function enc(o){const j=JSON.stringify(packState(o));
   if(typeof CompressionStream!=='undefined'){try{const buf=await new Response(new Blob([j]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer();return 'TT2:'+b64u(new Uint8Array(buf))}catch(e){}}
   return 'TT1:'+btoa(unescape(encodeURIComponent(JSON.stringify(o))))}
-async function dec(t){const i2=t.indexOf('TT2:'),i1=t.indexOf('TT1:'),i=i2>=0?i2:i1;if(i<0){const e=new Error('nocode');e.kind='nocode';throw e}
-  const v2=i===i2,parts=t.slice(i+4).split(/\s+/).filter(Boolean);
+async function dec(t){const mm=/tt([12])\s*:/i.exec(t);if(!mm){const e=new Error('nocode');e.kind='nocode';throw e}
+  const i=mm.index+mm[0].length-4,v2=mm[1]==='2',parts=t.slice(mm.index+mm[0].length).split(/\s+/).filter(Boolean);
   if(v2&&typeof DecompressionStream==='undefined'){const e=new Error('old');e.kind='old';throw e}
   for(let n=parts.length;n>0;n--){const tok=parts.slice(0,n).join('').replace(/[^A-Za-z0-9+/=_-].*$/,'');
     try{let o;if(v2){const txt=await new Response(new Blob([unb64u(tok)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();o=unpackState(JSON.parse(txt))}
@@ -637,7 +637,7 @@ const rbReset=()=>{delete rb.dataset.c;rb.textContent='Restore';rb.className='bt
 rb.addEventListener('click',async()=>{const raw=$('bk-in').value.trim();
   if(!raw){rmsg('Paste a backup code in the box above first.','bad');$('bk-in').focus();return}
   let o;try{o=cleanState(await dec(raw))}catch(e){rbReset();const peek=raw.replace(/\s+/g,' ').slice(0,40);
-    rmsg(e.kind==='nocode'?`There’s no backup code in what you pasted. It starts with “${peek}${raw.length>40?'…':''}”. A backup code starts with TT1: — go back to the other device, tap Copy backup code, and paste again.`
+    rmsg(e.kind==='nocode'?`There’s no backup code in what you pasted. It starts with “${peek}${raw.length>40?'…':''}”. A backup code starts with TT2: (or TT1: for older ones) — go back to the other device, tap Copy backup code, and paste again.`
       :e.kind==='cut'?`This code looks cut off (${raw.replace(/\s+/g,'').length} characters). Copy it again from the other device; if the Copy button doesn’t work there, select all the text in the code box and copy that.`
       :e.kind==='old'?'This browser is too old to read the new shorter codes. Update iOS or your browser, then try again.'
       :'That code couldn’t be read. Copy it again from the other device and paste the whole thing.','bad');return}
