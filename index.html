@@ -306,12 +306,12 @@ let hand,last=null,answered=false,timer;
 function next(){clearTimeout(timer);hand=deal();answered=false;
   $('dh').innerHTML=cardHTML(hand.up)+'<div class="card back" aria-label="Hole card"></div>';
   $('ph').innerHTML=hand.cards.map(cardHTML).join('');
-  $('pt').textContent=st.hideName?'Total hidden. Add it up yourself':name(hand);
+  $('pt').textContent=st.hideName?'\u00a0':name(hand);
   $('fb').className='fb';
   $('fb').innerHTML=st.mode==='miss'&&!st.miss.length?'<strong>No mistakes saved yet</strong><p>Dealing from all hands until you miss one.</p>':`<strong>${st.hideName?'Dealer shows '+upLbl(hand.u):name(hand)+' vs dealer '+upLbl(hand.u)}</strong><p>What's your play?</p>`;
   renderActs()}
 function applyRules(){$('rl-s').textContent=st.noSurr?'no surrender':'late surrender';$('lg-r').hidden=!!st.noSurr}
-function refreshName(){if(answered||!hand)return;$('pt').textContent=st.hideName?'Total hidden. Add it up yourself':name(hand);const h=$('fb').querySelector('strong');if(h&&!(st.mode==='miss'&&!st.miss.length))h.textContent=st.hideName?'Dealer shows '+upLbl(hand.u):name(hand)+' vs dealer '+upLbl(hand.u)}
+function refreshName(){if(answered||!hand)return;$('pt').textContent=st.hideName?'\u00a0':name(hand);const h=$('fb').querySelector('strong');if(h&&!(st.mode==='miss'&&!st.miss.length))h.textContent=st.hideName?'Dealer shows '+upLbl(hand.u):name(hand)+' vs dealer '+upLbl(hand.u)}
 function renderActs(){const A=ACTIONS.filter(x=>!(x[0]==='surrender'&&st.noSurr));$('acts').style.gridTemplateColumns=`repeat(${A.length},minmax(0,1fr))`;$('acts').innerHTML=A.map(([k,l,s])=>`<button class="b-${k}" data-a="${k}" ${k==='split'&&hand.kind!=='pair'?'disabled':''}>${k==='surrender'?'<span class="lf">Surrender</span><span class="ls">Surr.</span>':l}<kbd>${s}</kbd></button>`).join('')}
 function answer(a){if(answered){next();return}
   if(a==='split'&&hand.kind!=='pair')return;if(a==='surrender'&&st.noSurr)return;

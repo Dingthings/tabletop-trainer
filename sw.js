@@ -1,5 +1,5 @@
 // Tabletop Trainer offline support. Bump VERSION when you change files.
-const VERSION = 'tt-v6';
+const VERSION = 'tt-v7';
 const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
